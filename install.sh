@@ -97,7 +97,12 @@ while [[ $choice -eq 0 ]]; do
         echo $'\t4. ARM NEON-128'
         echo $'\t5. IBM Power VSX-128'
     fi
-    read -r -p "Choice? " build_choice
+    build_choice=""
+    rc=0
+    read -r -t 10 -p "Choice? [default: 0, 10s] " build_choice || rc=$?
+    if [[ $rc -ne 0 || -z $build_choice ]]; then
+        build_choice="0"
+    fi
 
     simd_flags=""
     valid=true
@@ -135,7 +140,12 @@ while [[ $choice -eq 0 ]]; do
 done
 
 while true; do
-    read -r -p "Build completed. Do you want to (re)create the random dataset? Y/N: " yn_choice
+    yn_choice=""
+    rc=0
+    read -r -t 10 -p "Build completed. Do you want to (re)create the random dataset? [default: N, 10s] " yn_choice || rc=$?
+    if [[ $rc -ne 0 || -z $yn_choice ]]; then
+        yn_choice="N"
+    fi
     case "$yn_choice" in
         [yY]|[yY][eE][sS]) break ;;
         [nN]|[nN][oO]) exit 0 ;;
