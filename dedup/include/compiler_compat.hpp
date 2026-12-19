@@ -6,6 +6,9 @@
 #define DEDUP_BENCH_COMPILER_COMPAT_H
 
 #include <cstdint>
+#include <cstddef>
+#include <type_traits>
+#include <utility>
 
 #if defined(_MSC_VER)
     #include <intrin.h>
@@ -121,6 +124,34 @@ inline uint32_t leading_zeros_u32(uint32_t value) {
     }
     return count;
 #endif
+}
+
+namespace detail {
+// Forces the step (and the caller's lambda body) to inline at every fold
+// expansion; a plain lambda call is not reliably inlined by MSVC.
+template <std::size_t K, typename F>
+ALWAYS_INLINE bool unroll_call(F& f, std::integral_constant<std::size_t, K>) {
+    return f(std::integral_constant<std::size_t, K>{});
+}
+
+template <std::size_t... K, typename F>
+constexpr bool unroll_until_impl(F&& f, std::index_sequence<K...>) {
+    return (unroll_call<K>(f, std::integral_constant<std::size_t, K>{}) || ...);
+}
+}  // namespace detail
+
+// Expand f over the compile-time indices [0, N), in order, via a fold
+// expression: the most reliable way to force an unroll on MSVC, which ignores
+// #pragma GCC unroll. f takes a std::integral_constant<std::size_t, K> and
+// returns true to stop; the || fold short-circuits at the first true, so
+// early exits keep their serial-loop semantics. Caveat: the lambda's call
+// operator is not always inlined at every expansion (measured ~5% slower on
+// GCC for hot loops); for those, prefer an ALWAYS_INLINE function template
+// per step expanded over std::index_sequence, as cdcz_chunking.cpp does.
+template <std::size_t N, typename F>
+constexpr bool unroll_until(F&& f) {
+    return detail::unroll_until_impl(std::forward<F>(f),
+                                     std::make_index_sequence<N>{});
 }
 
 #endif //DEDUP_BENCH_COMPILER_COMPAT_H

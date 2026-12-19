@@ -22,6 +22,7 @@
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 
 #ifdef _WIN32
 #include <malloc.h>
@@ -292,6 +293,37 @@ static bool group_end_fits(const CdczMasks& masks) {
 	return masks.hard <= (0xffffffffu >> (group_bytes - 1));
 }
 
+// One unrolled group step: adds the shifted Gear entry for byte K and reports
+// whether that position is a cut. Expanded over std::index_sequence by
+// group_steps (fold expression): forces the unroll on MSVC, which ignores
+// #pragma GCC unroll. Kept as an ALWAYS_INLINE function template rather than
+// a lambda for unroll_until: the lambda call operator is not reliably
+// inlined at every expansion.
+template <std::size_t K>
+static ALWAYS_INLINE bool group_step(uint32_t& value, const unsigned char* data,
+		uint64_t pos, const uint32_t* masks, uint64_t& hit_pos,
+		uint32_t& hit_value) {
+	value += gear_common::table_32_shifted
+		.entries[group_bytes - 1 - K][data[pos + K]];
+	// Cuts are rare; the hint keeps the no-cut path in line.
+	if (UNLIKELY((value & masks[K]) == 0)) {
+		// Exact in the low 17 + K bits, which covers every mask of the chunk.
+		hit_pos = pos + K;
+		hit_value = value >> (group_bytes - 1 - K);
+		return true;
+	}
+	return false;
+}
+
+// Expands the group_bytes steps in order; the || fold short-circuits at the
+// first cut, preserving the serial loop's semantics.
+template <std::size_t... K>
+static ALWAYS_INLINE bool group_steps(std::index_sequence<K...>,
+		uint32_t& value, const unsigned char* data, uint64_t pos,
+		const uint32_t* masks, uint64_t& hit_pos, uint32_t& hit_value) {
+	return (group_step<K>(value, data, pos, masks, hit_pos, hit_value) || ...);
+}
+
 // Scans from state.pos to end and returns the state at the first position
 // whose fingerprint has no bit of mask set (pattern at its fingerprint), or
 // with pos at end (pattern at the fingerprint of end - 1) if there is none.
@@ -322,18 +354,11 @@ static NOINLINE scan_state scan_until(const unsigned char* data,
 		}
 		for (; pos + group_bytes <= end; pos += group_bytes) {
 			uint32_t value = pattern << group_bytes;
-#ifdef __GNUC__
-#pragma GCC unroll 16
-#endif
-			for (int k = 0; k < group_bytes; ++k) {
-				value += gear_common::table_32_shifted
-					.entries[group_bytes - 1 - k][data[pos + k]];
-				// Cuts are rare; the hint keeps the no-cut path in line.
-				if (UNLIKELY((value & masks[k]) == 0)) {
-					// Exact in the low 17 + k bits, which covers every mask
-					// of the chunk.
-					return {pos + k, value >> (group_bytes - 1 - k)};
-				}
+			uint64_t hit_pos = 0;
+			uint32_t hit_value = 0;
+			if (group_steps(std::make_index_sequence<group_bytes>{}, value, data,
+					pos, masks, hit_pos, hit_value)) {
+				return {hit_pos, hit_value};
 			}
 			pattern = value;
 		}
