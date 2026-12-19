@@ -117,6 +117,10 @@ while [[ $choice -eq 0 ]]; do
     esac
 
     if $valid; then
+        # Always rebuild from scratch (like the old "make clean && make"):
+        # avoids incremental no-ops and stale binaries left by other builds
+        # (e.g. an MSVC build writing the same build/dedup.exe).
+        rm -rf "$repo_dir/cmake-build"
         cmake -S "$repo_dir" -B "$repo_dir/cmake-build" -DCMAKE_CXX_FLAGS="$simd_flags"
         cmake --build "$repo_dir/cmake-build"
         if $is_windows && objdump -p build/dedup.exe | grep -Eiq 'DLL Name: (msys-2\.0|cygwin1)\.dll'; then
