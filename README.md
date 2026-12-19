@@ -51,7 +51,7 @@ To quickly get started, run the following commands on Ubuntu:
 3. Run a preconfigured run with 8KB average chunk sizes and unaccelerated algorithms.
 ```
     cd build/
-    ./dedup_script.sh -c unaccelerated_8kb random_dataset
+    ./dedup.exe script -c unaccelerated_8kb random_dataset
     python3 plot_results.py results.txt
 ```
 
@@ -70,7 +70,7 @@ run the usual commands:
 ```
   ./install.sh
   cd build/
-  ./dedup_script.sh -c unaccelerated_8kb random_dataset
+  ./dedup.exe script -c unaccelerated_8kb random_dataset
   python3 plot_results.py results.txt
 ```
 
@@ -97,7 +97,7 @@ This build needs an AVX-256 compatible CPU to work correctly.
      make clean
      make simd_all
 
-     ./dedup_script.sh -c simd_8kb random_dataset
+     ./dedup.exe script -c simd_8kb random_dataset
      python3 plot_results.py results.txt
    ```
 ### 🌀 AVX-512 Acceleration
@@ -107,7 +107,7 @@ This build needs an AVX-512 compatible CPU to work correctly.
      make clean
      make simd512_all
 
-     ./dedup_script.sh -c simd512_8kb random_dataset
+     ./dedup.exe script -c simd512_8kb random_dataset
      python3 plot_results.py results.txt
    ```
 
@@ -118,7 +118,7 @@ This unaccelerated build should work on all machines regardless of CPU capabilit
  make clean
  make
 
- ./dedup_script.sh -c unaccelerated_8kb random_dataset
+ ./dedup.exe script -c unaccelerated_8kb random_dataset
  python3 plot_results.py results.txt
  ```
 
@@ -171,9 +171,9 @@ For additional information, contact us via email:
 # ❓FAQ
 
 ## How do I run the experiments from your Paper X?
-We provide configuration files in `build/` for the experiments from our papers. You can use `dedup_script` with the correct configuration.
+We provide configuration files in `build/` for the experiments from our papers. You can use the `dedup script` subcommand with the correct configuration.
 ```
-  ./dedup_script.sh -c 8kb_fast25 <path-to-dataset>
+  ./dedup.exe script -c 8kb_fast25 <path-to-dataset>
   python3 plot_results.py results.txt
 ```
 
@@ -191,7 +191,7 @@ We provide configuration files in `build/` for the experiments from our papers. 
     ```
 3. Measure space savings. Note that space savings will be zero if the random dataset is used.
    ```
-     ./measure-dedup.exe hash.out
+     ./dedup.exe measure-dedup hash.out
    ```
 
 ## How do I modify config.txt for custom runs?

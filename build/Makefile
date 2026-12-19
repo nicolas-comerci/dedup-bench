@@ -1,7 +1,6 @@
 # Note: The default build target 'all' does not use SIMD acceleration
 
 DEDUP_BUILD_PATH = ../dedup/build
-MEASURE_DEDUP_BUILD_PATH = ../measure-dedup/build
 MEASURE_LOW_ENTROPY_BUILD_PATH = ../measure-low-entropy/build
 SUPPORTING_TOOLS_PATH = ../supporting_tools
 
@@ -18,11 +17,9 @@ default: all
 .PHONY: all
 all:
 	cd $(DEDUP_BUILD_PATH) && make $@
-	cd $(MEASURE_DEDUP_BUILD_PATH) && make $@
 	cd $(MEASURE_LOW_ENTROPY_BUILD_PATH) && make $@
 	cp $(SUPPORTING_TOOLS_PATH)/gen_config_files.sh .
 	cp $(SUPPORTING_TOOLS_PATH)/wrapper.sh .
-	cp $(SUPPORTING_TOOLS_PATH)/dedup_script.sh .
 	cp $(SUPPORTING_TOOLS_PATH)/archive_extract.sh .
 	cp $(SUPPORTING_TOOLS_PATH)/archive_ctl_path.cfg .
 
@@ -64,7 +61,6 @@ simd512_all:
 .PHONY: clean
 clean:
 	cd $(DEDUP_BUILD_PATH) && make $@
-	cd $(MEASURE_DEDUP_BUILD_PATH) && make $@
 	cd $(MEASURE_LOW_ENTROPY_BUILD_PATH) && make $@
 	
 	$(RM) *.exe

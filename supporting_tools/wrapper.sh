@@ -71,4 +71,4 @@ echo ${now} > results.txt
 ./gen_config_files.sh --min-size 65536 --avg-size 262144 --max-size 524288 --techniques fastcdc,crc -t "$now"
 ./gen_config_files.sh --min-size 2048 --avg-size 8192 --max-size 16384 --techniques fastcdc,crc -t "$now" 
 
-./dedup_script.sh -t "$now" "$output_directory"
+./dedup.exe script -t "$now" "$output_directory"

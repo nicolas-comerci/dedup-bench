@@ -1,3 +1,3 @@
 make > makelog.log
 ./dedup.exe ./chunk config.txt
-./measure-dedup.exe hash.out 
+./dedup.exe measure-dedup hash.out 

@@ -22,6 +22,7 @@
 #include "chunking_common.hpp"
 #include "config.hpp"
 #include "config_error.hpp"
+#include "script_command.hpp"
 
 #include "ae_chunking.hpp"
 #include "fastcdc.hpp"
@@ -45,6 +46,114 @@
 #include "murmurhash3_hashing.hpp"
 
 bool disable_hashing = false;
+
+// ========== Shared helpers (also used by the `script` subcommand) =============
+
+std::unique_ptr<Chunking_Technique> create_chunk_method(const Config& config) {
+    /**
+     * @brief Build the chunking method for a config, attaching the hashing
+     * method and buffer size. Throws ConfigError for unknown techniques.
+     */
+    ChunkingTech chunking_technique = config.get_chunking_tech();
+    HashingTech hashing_technique = config.get_hashing_tech();
+
+    std::unique_ptr<Chunking_Technique> chunk_method;
+    switch (chunking_technique) {
+        case ChunkingTech::FIXED:
+            chunk_method = std::make_unique<Fixed_Chunking>(config);
+            break;
+        case ChunkingTech::RABINS:
+            chunk_method = std::make_unique<Rabins_Chunking>(config);
+            break;
+        case ChunkingTech::AE:
+            chunk_method = std::make_unique<AE_Chunking>(config);
+            break;
+        case ChunkingTech::GEAR:
+            chunk_method = std::make_unique<Gear_Chunking>(config);
+            break;
+        case ChunkingTech::FASTCDC:
+          chunk_method = std::make_unique<FastCDC>(config);
+          break;
+        case ChunkingTech::SUPERCDC:
+            chunk_method = std::make_unique<SuperCDC>(config);
+            break;
+        case ChunkingTech::CDCZ:
+            chunk_method = std::make_unique<Cdcz_Chunking>(config);
+            break;
+        case ChunkingTech::RAM:
+            chunk_method = std::make_unique<RAM_Chunking>(config);
+            break;
+        case ChunkingTech::CRC:
+            chunk_method = std::make_unique<SS_CRC_Chunking>(config);
+            break;
+        case ChunkingTech::MAXP:
+            chunk_method = std::make_unique<MAXP_Chunking>(config);
+            break;
+        case ChunkingTech::SEQ:
+            chunk_method = std::make_unique<Seq_Chunking>(config);
+            break;
+        case ChunkingTech::TTTD:
+            chunk_method = std::make_unique<TTTD_Chunking>(config);
+            break;
+        default:
+            throw ConfigError("Unimplemented chunking technique");
+    }
+    if (!disable_hashing) {
+        switch (hashing_technique) {
+            case HashingTech::MD5:
+                chunk_method -> hash_method = std::make_unique<MD5_Hashing>();
+                break;
+            case HashingTech::SHA1:
+                chunk_method -> hash_method = std::make_unique<SHA1_Hashing>();
+                break;
+            case HashingTech::SHA256:
+                chunk_method -> hash_method = std::make_unique<SHA256_Hashing>();
+                break;
+            case HashingTech::SHA512:
+                chunk_method -> hash_method = std::make_unique<SHA512_Hashing>();
+                break;
+            case HashingTech::XXHASH128:
+                chunk_method -> hash_method = std::make_unique<XXHash_Hashing>();
+                break;
+            case HashingTech::MURMURHASH3:
+                chunk_method -> hash_method = std::make_unique<MurmurHash3_Hashing>();
+                break;
+            default:
+                throw ConfigError("Unimplemented hashing technique");
+        }
+    }
+    chunk_method -> stream_buffer_size = config.get_buffer_size();
+    return chunk_method;
+}
+
+std::string resolve_output_file(const std::string& config_path,
+                                const std::string& output_file) {
+    /**
+     * @brief Resolve a config's output_file to its final path. If it is empty
+     * or a bare filename, place it under hashes_<config-suffix>/ derived from
+     * the config directory name so that configs can be copied across benchmark
+     * folders unchanged.
+     */
+    const bool bare = output_file.empty()
+        || (output_file.find('/') == std::string::npos
+            && output_file.find('\\') == std::string::npos);
+    if (bare) {
+        std::filesystem::path cfg{config_path};
+        const std::string parent = cfg.parent_path().filename().string();
+        const std::string prefix = "config_";
+        if (parent.rfind(prefix, 0) == 0) {
+            const std::string suffix = parent.substr(prefix.size());
+            const std::string name = output_file.empty()
+                ? cfg.filename().replace_extension(".out").string()
+                : output_file;
+            return "hashes_" + suffix + "/" + name;
+        }
+    }
+    if (output_file.empty()) {
+        return "hashes.out";
+    }
+    return output_file;
+}
 
 static bool driver_function(const std::filesystem::path& dataset_path,
                             std::unique_ptr<Chunking_Technique>& chunk_method, const std::string& output_file) {
@@ -138,11 +247,22 @@ static bool driver_function(const std::filesystem::path& dataset_path,
 int main(int argc, char* argv[]) {
     /**
      * @brief Main entry point for dedup.exe. Parses arguments and calls
-     * driver_function()
+     * driver_function(), or runs the `script` benchmark subcommand.
      * @todo: Add Config class which takes in parameters
      */
+    if (argc >= 2 && std::string(argv[1]) == "script") {
+        return run_script_command(argc - 2, argv + 2);
+    }
+    if (argc >= 2 && std::string(argv[1]) == "measure-dedup") {
+        return run_measure_dedup_command(argc - 2, argv + 2);
+    }
+
     if (argc > 4 || argc < 3) {
         std::cout << "Usage: ./dedup.exe <file_path> <config_file_path> [bool]"
+                  << std::endl;
+        std::cout << "   or: ./dedup.exe script -c <config-suffix> [-s] [--inmem]"
+                  << " <DATASET_DIR_OR_XZ_FILE>" << std::endl;
+        std::cout << "   or: ./dedup.exe measure-dedup <hash_file_path>"
                   << std::endl;
         std::cout
             << "\t  <file_path>: Path to a directory of files, or a single"
@@ -171,112 +291,17 @@ int main(int argc, char* argv[]) {
     }
 
     std::string dir_path = std::string(argv[1]);
-    std::string output_file;
     try {
         Config config{std::string(argv[2])};
-        ChunkingTech chunking_technique = config.get_chunking_tech();
-        HashingTech hashing_technique = config.get_hashing_tech();
-        output_file = config.get_output_file();
-
-        // If output_file is empty or a bare filename, place it under
-        // hashes_<config-suffix>/ derived from the config directory name so
-        // that configs can be copied across benchmark folders unchanged.
-        const bool bare = output_file.empty()
-            || (output_file.find('/') == std::string::npos
-                && output_file.find('\\') == std::string::npos);
-        if (bare) {
-            std::filesystem::path cfg{argv[2]};
-            const std::string parent = cfg.parent_path().filename().string();
-            const std::string prefix = "config_";
-            if (parent.rfind(prefix, 0) == 0) {
-                const std::string suffix = parent.substr(prefix.size());
-                const std::string name = output_file.empty()
-                    ? cfg.filename().replace_extension(".out").string()
-                    : output_file;
-                output_file = "hashes_" + suffix + "/" + name;
-            }
-        }
-        if (output_file.empty()) {
-            output_file = "hashes.out";
-        }
-
-        std::unique_ptr<Chunking_Technique> chunk_method;
-
-        // Set parameters for hashing technique and call relevant constructors
-        switch (chunking_technique) {
-            case ChunkingTech::FIXED:
-                chunk_method = std::make_unique<Fixed_Chunking>(config);
-                break;
-            case ChunkingTech::RABINS:
-                chunk_method = std::make_unique<Rabins_Chunking>(config);
-                break;
-            case ChunkingTech::AE:
-                chunk_method = std::make_unique<AE_Chunking>(config);
-                break;
-            case ChunkingTech::GEAR:
-                chunk_method = std::make_unique<Gear_Chunking>(config);
-                break;
-            case ChunkingTech::FASTCDC:
-              chunk_method = std::make_unique<FastCDC>(config);
-              break;
-            case ChunkingTech::SUPERCDC:
-                chunk_method = std::make_unique<SuperCDC>(config);
-                break;
-            case ChunkingTech::CDCZ:
-                chunk_method = std::make_unique<Cdcz_Chunking>(config);
-                break;
-            case ChunkingTech::RAM:
-                chunk_method = std::make_unique<RAM_Chunking>(config);
-                break;
-            case ChunkingTech::CRC:
-                chunk_method = std::make_unique<SS_CRC_Chunking>(config);
-                break;
-            case ChunkingTech::MAXP:
-                chunk_method = std::make_unique<MAXP_Chunking>(config);
-                break;
-            case ChunkingTech::SEQ:
-                chunk_method = std::make_unique<Seq_Chunking>(config);
-                break;
-            case ChunkingTech::TTTD:
-                chunk_method = std::make_unique<TTTD_Chunking>(config);
-                break;
-            default:
-                std::cerr << "Unimplemented chunking technique" << std::endl;
-                exit(EXIT_FAILURE);
-        }
-        if (!disable_hashing) {
-            switch (hashing_technique) {
-                case HashingTech::MD5:
-                    chunk_method -> hash_method = std::make_unique<MD5_Hashing>();
-                    break;
-                case HashingTech::SHA1:
-                    chunk_method -> hash_method = std::make_unique<SHA1_Hashing>();
-                    break;
-                case HashingTech::SHA256:
-                    chunk_method -> hash_method = std::make_unique<SHA256_Hashing>();
-                    break;
-                case HashingTech::SHA512:
-                    chunk_method -> hash_method = std::make_unique<SHA512_Hashing>();
-                    break;
-                case HashingTech::XXHASH128:
-                    chunk_method -> hash_method = std::make_unique<XXHash_Hashing>();
-                    break;
-                case HashingTech::MURMURHASH3:
-                    chunk_method -> hash_method = std::make_unique<MurmurHash3_Hashing>();
-                    break;
-                default:
-                    std::cerr << "Unimplemented hashing technique" << std::endl;
-                    exit(EXIT_FAILURE);
-            }
-        }
-        //set buffer size 
-        chunk_method -> stream_buffer_size = config.get_buffer_size();
+        const std::string output_file =
+            resolve_output_file(std::string(argv[2]), config.get_output_file());
+        std::unique_ptr<Chunking_Technique> chunk_method =
+            create_chunk_method(config);
 
         // Call driver function
         if (!driver_function(dir_path, chunk_method, output_file)) {
             exit(EXIT_FAILURE);
         }
-        // driver_function_stream(dir_path, chunk_method, hash_method, output_file);
     } catch (const ConfigError& e) {
         std::cerr << e.what() << std::endl;
         exit(EXIT_FAILURE);

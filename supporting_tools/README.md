@@ -43,49 +43,57 @@ If the --techniques option is given but one or more of the specified techniques 
 
 By design, the script overwrites any existing files with the same names as those it needs to create.
 
-# Manual for Deduplication Bash Script
+# Manual for the Deduplication Script Subcommand
 
-This script is designed to automate the process of running the deduplication tool (dedup.exe) and (measure_dedup.exe) on a given directory and outputs the result in single file
-
-The script also includes options for compressing all files in the given directory, operating in silent mode.
+The `script` subcommand of `dedup.exe` automates running the deduplication tool
+and the dedup measurement on a given dataset and outputs the results in a
+single file. It replaces the former `dedup_script.sh`.
 
 ## Usage
 The general usage pattern is:
 
-`./dedup_script.sh [OPTIONS] <DIRECTORY>`
+`./dedup.exe script [OPTIONS] <DATASET_DIR_OR_XZ_FILE>`
 
-[OPTIONS] are optional parameters that allow you to customize the behavior of the script, and <DIRECTORY> is the path to the directory that you want the script to act on.
+[OPTIONS] are optional parameters that allow you to customize the behavior, and
+<DATASET_DIR_OR_XZ_FILE> is the path to the directory (or a single, optionally
+.xz-compressed file) that you want the tool to act on.
 
 Options
-The script recognizes the following options:
+The subcommand recognizes the following options:
 
 `-h --help`: help menu
 
-`-c`: If this parameter is given, the script will compress all files in the provided directory using gzip before proceeding with the rest of its operations.
+`-c --config SUFFIX` or `-t SUFFIX`: use the config_SUFFIX/ directory and write
+hashes into hashes_SUFFIX/
 
-`-s`: If this parameter is given, the script will operate in silent mode, producing no console output.
+`-s --silent`: operate in silent mode, producing no progress output
 
-`-t` Time: This parameter allows you to specify a time or a suffex for the output files
+`--inmem`: load the dataset once (decompressing .xz files) and reuse it for
+every config run, which greatly reduces wall-clock time for config folders with
+many configs
 
 ## Behavior
 
-Once the script has processed its parameters, it behaves as follows:
+Once the options have been processed, the subcommand behaves as follows:
 
-If the -c option was given, it compresses all files in the given directory.
-
-The script reads config directory ideally created with config_script and then executes `dedup.exe` and `./measure-dedup.exe` with each configuration file in turn, passing the directory and the configuration file as parameters. The output of each execution is appended to a file named results.txt, with a separator line and the name of the configuration file preceding the output.
+It reads config_SUFFIX/ (ideally created with gen_config_files.sh) and then
+runs chunking/hashing plus dedup measurement with each configuration file in
+turn. The output of each run is appended to a file named results.txt, with a
+separator line and the name of the configuration file preceding the output.
 
 ## Error Handling
 
-The script checks the validity of its input in several ways:
+The subcommand checks the validity of its input in several ways:
 
 If a non-recognized option is given, it produces an error message and stops.
 
-If the --techniques option is given but one or more of the specified techniques are not recognized, it produces an error message and stops.
+If no dataset is provided, it produces an error message and stops.
 
-If no directory is provided, it produces an error message and stops.
+If a configuration fails, it produces an error message, keeps going with the
+remaining configurations, and exits with a non-zero status.
 
-By design, the script overwrites any existing files with the same names as those it needs to create.
+By design, the subcommand overwrites any existing files with the same names as
+those it needs to create.
 
 
 # Manual for Archives items extracting Script

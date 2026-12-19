@@ -22,9 +22,9 @@ The steps to run the search are:
         ./generate_param_search_configs.py config_parameters.csv <config_dir_name>
     ```
 5. Create a uniform sample of 10% of your dataset and store it in `<grid_search_dataset_dir>`.
-6. Run the grid search using `dedup_script.sh` in the `build/` directory:
+6. Run the grid search using the `dedup script` subcommand in the `build/` directory:
     ```
-        ./dedup_script.sh -c <config_dir_name> <grid_search_dataset_dir>
+        ./dedup.exe script -c <config_dir_name> <grid_search_dataset_dir>
     ```
 
 #### Analyze results

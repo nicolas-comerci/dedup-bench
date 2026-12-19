@@ -20,8 +20,6 @@
 
 // ========== .xz decompression =============
 
-namespace {
-
 bool ends_with_xz(const std::string& path) {
     constexpr const char* ext = ".xz";
     constexpr std::size_t ext_len = 3;
@@ -36,6 +34,8 @@ bool ends_with_xz(const std::string& path) {
     }
     return true;
 }
+
+namespace {
 
 constexpr uint64_t kXzStreamHeaderSize = 12;
 constexpr uint64_t kXzStreamFooterSize = 12;
@@ -316,13 +316,24 @@ XzDecompressed xz_decompress_to_memory(const std::string& path) {
 
 }  // namespace
 
+// ========== decompress_xz_file =============
+
+XzDecompressedBuffer decompress_xz_file(const std::string& file_path) {
+    XzDecompressed decompressed = xz_decompress_to_memory(file_path);
+    XzDecompressedBuffer result;
+    result.data = decompressed.data;
+    result.size = decompressed.size;
+    result.ok = decompressed.ok;
+    return result;
+}
+
 // ========== open_dataset_stream =============
 
 DatasetStream open_dataset_stream(const std::string& file_path) {
     DatasetStream ds;
 
     if (ends_with_xz(file_path)) {
-        XzDecompressed decompressed = xz_decompress_to_memory(file_path);
+        XzDecompressedBuffer decompressed = decompress_xz_file(file_path);
         if (!decompressed.ok) {
             return DatasetStream{};
         }

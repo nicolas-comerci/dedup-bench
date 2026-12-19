@@ -26,6 +26,31 @@ struct DatasetStream {
 };
 
 /**
+ * @brief Result of decompressing a .xz file into an owned, 64-byte-aligned buffer.
+ */
+struct XzDecompressedBuffer {
+    char* data = nullptr;  // free with aligned_free_64(); null on failure
+    uint64_t size = 0;
+    bool ok = false;
+};
+
+/**
+ * @brief Check whether `path` ends with ".xz" (case-insensitive).
+ */
+bool ends_with_xz(const std::string& path);
+
+/**
+ * @brief Decompress a .xz file fully into a newly allocated 64-byte-aligned buffer.
+ *
+ * On success the caller owns `data` (`size` bytes) and must free it with
+ * aligned_free_64(). On failure an error is printed to stderr and `ok` is false.
+ *
+ * @param file_path: Path to the .xz file
+ * @return XzDecompressedBuffer holding the decompressed bytes
+ */
+XzDecompressedBuffer decompress_xz_file(const std::string& file_path);
+
+/**
  * @brief Open `file_path` for chunking.
  *
  * If the path ends in ".xz" (case-insensitive) the file is decompressed fully

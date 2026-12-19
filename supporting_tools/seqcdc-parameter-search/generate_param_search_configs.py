@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Pass the resulting config files to deduplication script to run the parameter search. Example: ./dedup_script.sh -c <config_dir_name>
+# Pass the resulting config files to the dedup script subcommand to run the parameter search. Example: ./dedup.exe script -c <config_dir_name>
 # Usage: python generate_param_search_configs.py <input_config_limits_file> <config_dir_name> [buffer_size=16384]
 import os, shutil
 import sys

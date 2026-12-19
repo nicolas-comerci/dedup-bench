@@ -62,14 +62,14 @@ fi
 COUNTER=0
 
 # Execute dedup.exe with each config file
-if [[ $SILENT == false ]]; then echo "Running dedup.exe and ./measure-dedup.exe for each configuration file"; fi
+if [[ $SILENT == false ]]; then echo "Running dedup.exe and dedup measurement for each configuration file"; fi
 for config_file in $(ls config_${now}); do
   (echo "==================" >> "./results/results_$config_file.txt"
   echo $config_file >> "./results/results_$config_file.txt"
   cat "./config_${now}/$config_file" >> "./results/results_$config_file.txt"
   filename=$(basename $config_file | cut -f 1 -d ".")
   ./dedup.exe "$DIRECTORY" "./config_${now}/$config_file" | sed -n '/^Avg/,$p' >> "./results/results_$config_file.txt"
-  ./measure-dedup.exe "./hashes_${now}/${filename}.out" >> "./results/results_$config_file.txt") &
+  ./dedup.exe measure-dedup "./hashes_${now}/${filename}.out" >> "./results/results_$config_file.txt") &
   let COUNTER=COUNTER+1
   # Every 20 processes, wait
   if [ $COUNTER -ge 20 ]; then
