@@ -322,12 +322,14 @@ static NOINLINE scan_state scan_until(const unsigned char* data,
 		}
 		for (; pos + group_bytes <= end; pos += group_bytes) {
 			uint32_t value = pattern << group_bytes;
+#ifdef __GNUC__
 #pragma GCC unroll 16
+#endif
 			for (int k = 0; k < group_bytes; ++k) {
 				value += gear_common::table_32_shifted
 					.entries[group_bytes - 1 - k][data[pos + k]];
 				// Cuts are rare; the hint keeps the no-cut path in line.
-				if (__builtin_expect((value & masks[k]) == 0, 0)) {
+				if (UNLIKELY((value & masks[k]) == 0)) {
 					// Exact in the low 17 + k bits, which covers every mask
 					// of the chunk.
 					return {pos + k, value >> (group_bytes - 1 - k)};
@@ -1952,8 +1954,8 @@ uint64_t Cdcz_Chunking::chunk_stream_impl(std::istream& stream,
 				auto end_hashing = std::chrono::high_resolution_clock::now();
 				total_time_hashing += (end_hashing - begin_hashing);
 			}
-			const std::string hash = new_chunk.to_string();
-			consumer(hash);
+			const std::string hash_record = new_chunk.to_string();
+			consumer(hash_record);
 			emitted_chunks++;
 
 			prev_cut_offset = cutpoint;

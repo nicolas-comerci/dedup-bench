@@ -1,0 +1,28 @@
+name: Build
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@main
+
+    - name : Set up build environment
+      run: sudo apt install -y cmake libssl-dev libxxhash-dev liblzma-dev
+
+    - name: Check base build
+      run: |
+        cmake -S . -B cmake-build
+        cmake --build cmake-build
+
+    - name: Check SIMD build
+      run: |
+        cmake -S . -B cmake-build-simd -DCMAKE_CXX_FLAGS="-msse -msse2 -msse3 -msse4.1 -mavx -mavx2 -mbmi -mbmi2"
+        cmake --build cmake-build-simd

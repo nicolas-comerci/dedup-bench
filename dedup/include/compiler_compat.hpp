@@ -49,6 +49,22 @@
     #define NOINLINE
 #endif
 
+// 16-byte alignment for lookup tables consumed by vector loads.
+#if defined(_MSC_VER)
+    #define ALIGN16 __declspec(align(16))
+#elif defined(__GNUC__) || defined(__clang__)
+    #define ALIGN16 __attribute__((aligned(16)))
+#else
+    #define ALIGN16
+#endif
+
+// Branch hint marking a condition as unlikely, keeping the common path tight.
+#if defined(__GNUC__) || defined(__clang__)
+    #define UNLIKELY(cond) __builtin_expect(!!(cond), 0)
+#else
+    #define UNLIKELY(cond) (cond)
+#endif
+
 // Number of trailing zero bits of value, which must be nonzero. tzcnt needs
 // BMI (-mbmi); without it, bsf-based alternatives give the same result for
 // nonzero values.
@@ -65,6 +81,42 @@ inline uint32_t trailing_zeros_u32(uint32_t value) {
     uint32_t count = 0;
     while ((value & 1u) == 0) {
         value >>= 1;
+        ++count;
+    }
+    return count;
+#endif
+}
+
+// 64-bit variant of trailing_zeros_u32().
+inline uint32_t trailing_zeros_u64(uint64_t value) {
+#if defined(_MSC_VER) && defined(_M_X64)
+    unsigned long index;
+    _BitScanForward64(&index, value);
+    return static_cast<uint32_t>(index);
+#elif defined(__GNUC__) || defined(__clang__)
+    return static_cast<uint32_t>(__builtin_ctzll(value));
+#else
+    uint32_t count = 0;
+    while ((value & 1ull) == 0) {
+        value >>= 1;
+        ++count;
+    }
+    return count;
+#endif
+}
+
+// Number of leading zero bits of value, which must be nonzero.
+inline uint32_t leading_zeros_u32(uint32_t value) {
+#if defined(_MSC_VER)
+    unsigned long index;
+    _BitScanReverse(&index, value);
+    return static_cast<uint32_t>(31 - index);
+#elif defined(__GNUC__) || defined(__clang__)
+    return static_cast<uint32_t>(__builtin_clz(value));
+#else
+    uint32_t count = 0;
+    while ((value & 0x80000000u) == 0) {
+        value <<= 1;
         ++count;
     }
     return count;

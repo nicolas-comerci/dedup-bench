@@ -6,7 +6,7 @@
   <a href="#-quick-start-guide"> 🚀 Quick Start</a> | <a href="#news">⭐News</a> | <a href="#-research-papers"> 🔖 Cite us </a> | <a href="https://www.kaggle.com/datasets/sreeharshau/vm-deb-fast25"> 💾 VM Images Dataset </a> | <a href="#faq">❓FAQ </a> | <a href="#️-people"> 💂‍♂️ People </a>
 </p></h3>
 
-[![Build](https://github.com/UWASL/dedup-bench/actions/workflows/makefile.yml/badge.svg?branch=main)](https://github.com/UWASL/dedup-bench/actions/workflows/makefile.yml)
+[![Build](https://github.com/UWASL/dedup-bench/actions/workflows/cmake.yml/badge.svg?branch=main)](https://github.com/UWASL/dedup-bench/actions/workflows/cmake.yml)
 
 # 🎉 Introduction
 
@@ -76,37 +76,71 @@ run the usual commands:
 
 `install.sh` installs the UCRT64 GCC, OpenSSL, xxHash, xz, Python, and plotting
 packages through `pacman`, then offers the same unaccelerated, AVX-256, and
-AVX-512 build choices as Linux. Bash and Make only orchestrate the workflow;
-`dedup.exe` and the measurement programs are native Windows/UCRT64 binaries.
+AVX-512 build choices as Linux, plus an "All ISAs supported on this CPU" option
+that auto-detects AVX2/AVX-512 support. Bash and CMake only orchestrate the
+workflow; `dedup.exe` and the measurement programs are native Windows/UCRT64
+binaries.
 
 To see a real dataset in action and generate the graph below, download and use the _DEB_ dataset used in our Middleware 2024 / FAST 2025 papers from [💾 VM Images Dataset](https://www.kaggle.com/datasets/sreeharshau/vm-deb-fast25). This graph is from an AMD EPYC Rome machine.
 
 ![DEB-dataset results](images/sample_results_graph.png)
 
+## Visual Studio / MSVC
+
+The project opens directly in Visual Studio (2022 or newer) via `CMakePresets.json`.
+MSVC needs its own OpenSSL, xxHash, and liblzma builds, which [vcpkg](https://vcpkg.io/)
+provides:
+
+```
+  # One-time setup
+  git clone https://github.com/microsoft/vcpkg.git C:\Users\<you>\vcpkg
+  C:\Users\<you>\vcpkg\bootstrap-vcpkg.bat
+  C:\Users\<you>\vcpkg\vcpkg install openssl xxhash liblzma
+  setx VCPKG_ROOT C:\Users\<you>\vcpkg
+
+  # Build (or just open the folder in Visual Studio and pick the preset)
+  cmake --preset x64-msvc-vcpkg
+  cmake --build --preset x64-msvc-vcpkg
+```
+
+For a debug build (unoptimized, with `dedup.pdb` symbols), use
+`cmake --build --preset x64-msvc-vcpkg-debug`, or switch the solution
+configuration dropdown in Visual Studio to **Debug** and build. All
+configurations output to `build/`, like the other build methods. The preset
+auto-selects `/arch:AVX512`, `/arch:AVX2`, or baseline from a CPUID probe at
+configure time; override with `-DDEDUP_MSVC_ARCH=none|avx2|avx512`.
+
+Executables still land in `build/`, so the benchmark workflow is unchanged:
+
+```
+  cd build/
+  ./dedup.exe script -c unaccelerated_8kb random_dataset
+```
+
 
 # ⚡ DedupBench SIMD Builds
 
-To use any of the vector-accelerated CDC algorithms, an alternative Dedupbench build is required. Choose the right SIMD build when running `install.sh` or use the manual commands below. We have provided preconfigured files for all algorithms with 8KB chunk sizes for convenience.
+To use any of the vector-accelerated CDC algorithms, an alternative Dedupbench build is required. Choose the right SIMD build when running `install.sh` (option 0 enables everything the CPU supports automatically) or use the manual commands below. We have provided preconfigured files for all algorithms with 8KB chunk sizes for convenience.
 
 **_Note that building with the wrong options (such as AVX-256 on a machine without AVX-256 support) may result in compile / runtime errors._**
 
 ### 🔥 SSE/AVX-256 Acceleration 
 This build needs an AVX-256 compatible CPU to work correctly.
    ```
-     cd build/
-     make clean
-     make simd_all
+     cmake -S . -B cmake-build -DCMAKE_CXX_FLAGS="-msse -msse2 -msse3 -msse4.1 -mavx -mavx2 -mbmi -mbmi2"
+     cmake --build cmake-build
 
+     cd build/
      ./dedup.exe script -c simd_8kb random_dataset
      python3 plot_results.py results.txt
    ```
 ### 🌀 AVX-512 Acceleration
 This build needs an AVX-512 compatible CPU to work correctly.
    ```
-     cd build/
-     make clean
-     make simd512_all
+     cmake -S . -B cmake-build -DCMAKE_CXX_FLAGS="-msse -msse2 -msse3 -msse4.1 -mavx -mavx2 -mbmi -mbmi2 -mavx512f -mavx512vl -mavx512bw"
+     cmake --build cmake-build
 
+     cd build/
      ./dedup.exe script -c simd512_8kb random_dataset
      python3 plot_results.py results.txt
    ```
@@ -114,10 +148,10 @@ This build needs an AVX-512 compatible CPU to work correctly.
 ## 🚴 Basic Unaccelerated Build
 This unaccelerated build should work on all machines regardless of CPU capabilities.
 ```
- cd build/
- make clean
- make
+ cmake -S . -B cmake-build
+ cmake --build cmake-build
 
+ cd build/
  ./dedup.exe script -c unaccelerated_8kb random_dataset
  python3 plot_results.py results.txt
  ```
@@ -126,15 +160,13 @@ This unaccelerated build should work on all machines regardless of CPU capabilit
  Note that we have not provided configuration file examples for these. Please refer to the custom runs section in the [❓FAQ](#faq).
  #### ARM with NEON-128 instructions
  ```
-  cd build/
-  make clean
-  make arm_neon128
+  cmake -S . -B cmake-build -DCMAKE_CXX_FLAGS="-mfpu=neon"
+  cmake --build cmake-build
  ```
 #### IBM with VSX-128 / AltiVec instructions
 ```
-  cd build/
-  make clean
-  make ibm_altivec128
+  cmake -S . -B cmake-build -DCMAKE_CXX_FLAGS="-maltivec=le -mpowerpc64le"
+  cmake --build cmake-build
 ```
 
 # 🔖 Research Papers

@@ -5,8 +5,16 @@
 #include "memory_stream.hpp"
 
 int MemoryInputStream::Buffer::underflow() {
-    // The get area is fully populated; signal end-of-data once it is consumed.
-    return traits_type::eof();
+    // All data is in memory; the only "end of data" is the buffer end. When
+    // the current get-area window is exhausted, advance it (MSVC limits get
+    // areas to int-sized chunks, so large buffers are exposed in windows).
+    char* const current = gptr();
+    if (current >= m_data + static_cast<std::size_t>(m_size)) {
+        return traits_type::eof();
+    }
+    const std::size_t pos = static_cast<std::size_t>(current - m_data);
+    setg(m_data, current, m_data + window_end(pos));
+    return traits_type::to_int_type(*current);
 }
 
 std::streamsize MemoryInputStream::Buffer::showmanyc() {
@@ -28,7 +36,8 @@ MemoryInputStream::Buffer::seekoff(off_type off, std::ios_base::seekdir dir,
     if (target < 0 || target > static_cast<pos_type>(m_size)) {
         return pos_type(traits_type::eof());
     }
-    setg(m_data, m_data + target, m_data + m_size);
+    const std::size_t target_pos = static_cast<std::size_t>(target);
+    setg(m_data, m_data + target_pos, m_data + window_end(target_pos));
     return target;
 }
 
@@ -37,7 +46,8 @@ MemoryInputStream::Buffer::seekpos(pos_type pos, std::ios_base::openmode) {
     if (pos < 0 || pos > static_cast<pos_type>(m_size)) {
         return pos_type(traits_type::eof());
     }
-    setg(m_data, m_data + pos, m_data + m_size);
+    const std::size_t target_pos = static_cast<std::size_t>(pos);
+    setg(m_data, m_data + target_pos, m_data + window_end(target_pos));
     return pos;
 }
 

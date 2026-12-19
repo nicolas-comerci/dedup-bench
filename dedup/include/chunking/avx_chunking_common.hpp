@@ -3,7 +3,11 @@
 
 #include <chunking_common.hpp>
 
-#if defined(__SSE3__) || defined(__AVX2__) || defined(__AVX512F__) || defined(__BMI2__)
+#if defined(_MSC_VER)
+    // MSVC has no x86intrin.h; immintrin.h pulls in the intrinsic sets
+    // enabled by the active /arch level.
+    #include <immintrin.h>
+#elif defined(__SSE3__) || defined(__AVX2__) || defined(__AVX512F__) || defined(__BMI2__)
     #include <x86intrin.h>
 #elif defined(__ARM_NEON)
     #include <arm_neon.h>

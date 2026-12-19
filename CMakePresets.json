@@ -1,0 +1,40 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "x64-msvc-vcpkg",
+      "displayName": "x64 MSVC (Visual Studio + vcpkg)",
+      "description": "Visual Studio generator with the vcpkg toolchain; requires VCPKG_ROOT and 'vcpkg install openssl xxhash liblzma'.",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/cmake-build-msvc",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows"
+      }
+    },
+    {
+      "name": "ninja-portable",
+      "displayName": "Ninja (portable, unaccelerated)",
+      "description": "Default command-line build (MSYS2 UCRT64 / Linux); picks up system OpenSSL, xxHash, and liblzma.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/cmake-build"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "x64-msvc-vcpkg",
+      "configurePreset": "x64-msvc-vcpkg",
+      "configuration": "Release"
+    },
+    {
+      "name": "x64-msvc-vcpkg-debug",
+      "configurePreset": "x64-msvc-vcpkg",
+      "configuration": "Debug"
+    },
+    {
+      "name": "ninja-portable",
+      "configurePreset": "ninja-portable"
+    }
+  ]
+}

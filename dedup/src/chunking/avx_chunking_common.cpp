@@ -13,6 +13,7 @@
 #include "avx_chunking_common.hpp"
 #include "chunking_common.hpp"
 #include "hashing_common.hpp"
+#include "compiler_compat.hpp"
 
 #include <cmath>
 #include <cstring>
@@ -554,7 +555,7 @@ uint64_t AVX_Chunking_Technique::range_scan_geq_sse128(char *buff, uint64_t star
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return_pos = curr_scan_start + (__builtin_ffs(cmp_mask) - 1);
+            return_pos = curr_scan_start + (trailing_zeros_u32(cmp_mask));
             return return_pos;            
         }
     }
@@ -598,7 +599,7 @@ uint64_t AVX_Chunking_Technique::range_scan_geq_avx256(char *buff, uint64_t star
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return curr_scan_start + (__builtin_ffs(cmp_mask) - 1);            
+            return curr_scan_start + (trailing_zeros_u32(cmp_mask));            
         }
     }
     
@@ -635,7 +636,7 @@ uint64_t AVX_Chunking_Technique::range_scan_geq_avx512(char *buff, uint64_t star
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return_pos = curr_scan_start + (__builtin_ffsll(cmp_mask) - 1);
+            return_pos = curr_scan_start + (trailing_zeros_u64(cmp_mask));
             return return_pos;            
         }
     }
@@ -677,7 +678,7 @@ uint64_t AVX_Chunking_Technique::range_scan_geq_neon(char *buff, uint64_t start_
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return curr_scan_start + ((__builtin_ffsll(cmp_mask) - 1) >> 2); // Shift right by 2 to account for 4 bits per byte            
+            return curr_scan_start + ((trailing_zeros_u64(cmp_mask)) >> 2); // Shift right by 2 to account for 4 bits per byte            
         }
     }
     
@@ -728,10 +729,10 @@ uint64_t AVX_Chunking_Technique::range_scan_geq_altivec(char *buff, uint64_t sta
        // If cond_mask is not 0, it means at least one byte in cmp_array is non-zero
        // Subtract 24 because clz implicitly converts to int with a 4-byte size
        if (cond_mask_2){
-            return curr_scan_start + __builtin_clz(cond_mask_2) - 24 ; 
+            return curr_scan_start + leading_zeros_u32(cond_mask_2) - 24 ; 
         } 
        else if(cond_mask_1){
-            return curr_scan_start + __builtin_clz(cond_mask_1) - 16; // Add 8 to the index to account for the first 8 bytes in the vector
+            return curr_scan_start + leading_zeros_u32(cond_mask_1) - 16; // Add 8 to the index to account for the first 8 bytes in the vector
         }
         
     }
@@ -783,7 +784,7 @@ uint64_t AVX_Chunking_Technique::range_scan_gt_sse128(char *buff, uint64_t start
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return_pos = curr_scan_start + (__builtin_ffs(cmp_mask) - 1);
+            return_pos = curr_scan_start + (trailing_zeros_u32(cmp_mask));
             return return_pos;            
         }
     }
@@ -827,7 +828,7 @@ uint64_t AVX_Chunking_Technique::range_scan_gt_avx256(char *buff, uint64_t start
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return curr_scan_start + (__builtin_ffs(cmp_mask) - 1);            
+            return curr_scan_start + (trailing_zeros_u32(cmp_mask));            
         }
     }
     
@@ -864,7 +865,7 @@ uint64_t AVX_Chunking_Technique::range_scan_gt_avx512(char *buff, uint64_t start
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return_pos = curr_scan_start + (__builtin_ffsll(cmp_mask) - 1);
+            return_pos = curr_scan_start + (trailing_zeros_u64(cmp_mask));
             return return_pos;            
         }
     }
@@ -906,7 +907,7 @@ uint64_t AVX_Chunking_Technique::range_scan_gt_neon(char *buff, uint64_t start_p
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return curr_scan_start + ((__builtin_ffsll(cmp_mask) - 1) >> 2); // Shift right by 2 to account for 4 bits per byte            
+            return curr_scan_start + ((trailing_zeros_u64(cmp_mask)) >> 2); // Shift right by 2 to account for 4 bits per byte            
         }
     }
     
@@ -951,10 +952,10 @@ uint64_t AVX_Chunking_Technique::range_scan_gt_altivec(char *buff, uint64_t star
  
        // If cond_mask is not 0, it means at least one byte in cmp_array is non-zero
        if (cond_mask_2){
-            return curr_scan_start + __builtin_clz(cond_mask_2) - 24 ; 
+            return curr_scan_start + leading_zeros_u32(cond_mask_2) - 24 ; 
         } 
        else if(cond_mask_1){
-            return curr_scan_start + __builtin_clz(cond_mask_1) - 16; // Add 8
+            return curr_scan_start + leading_zeros_u32(cond_mask_1) - 16; // Add 8
        }
     }
     return end_position;
@@ -1004,7 +1005,7 @@ uint64_t AVX_Chunking_Technique::range_scan_leq_sse128(char *buff, uint64_t star
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return_pos = curr_scan_start + (__builtin_ffs(cmp_mask) - 1);
+            return_pos = curr_scan_start + (trailing_zeros_u32(cmp_mask));
             return return_pos;            
         }
     }
@@ -1048,7 +1049,7 @@ uint64_t AVX_Chunking_Technique::range_scan_leq_avx256(char *buff, uint64_t star
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return curr_scan_start + (__builtin_ffs(cmp_mask) - 1);            
+            return curr_scan_start + (trailing_zeros_u32(cmp_mask));            
         }
     }
     
@@ -1085,7 +1086,7 @@ uint64_t AVX_Chunking_Technique::range_scan_leq_avx512(char *buff, uint64_t star
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return_pos = curr_scan_start + (__builtin_ffsll(cmp_mask) - 1);
+            return_pos = curr_scan_start + (trailing_zeros_u64(cmp_mask));
             return return_pos;            
         }
     }
@@ -1127,7 +1128,7 @@ uint64_t AVX_Chunking_Technique::range_scan_leq_neon(char *buff, uint64_t start_
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return curr_scan_start + ((__builtin_ffsll(cmp_mask) - 1) >> 2); // Shift right by 2 to account for 4 bits per byte            
+            return curr_scan_start + ((trailing_zeros_u64(cmp_mask)) >> 2); // Shift right by 2 to account for 4 bits per byte            
         }
     }
     
@@ -1172,10 +1173,10 @@ uint64_t AVX_Chunking_Technique::range_scan_leq_altivec(char *buff, uint64_t sta
  
        // If cond_mask is not 0, it means at least one byte in cmp_array is non-zero
        if (cond_mask_2){
-            return curr_scan_start + __builtin_clz(cond_mask_2) - 24 ; 
+            return curr_scan_start + leading_zeros_u32(cond_mask_2) - 24 ; 
         } 
        else if(cond_mask_1){
-            return curr_scan_start + __builtin_clz(cond_mask_1) - 16; // Add 8
+            return curr_scan_start + leading_zeros_u32(cond_mask_1) - 16; // Add 8
         }
     }
     return end_position;
@@ -1224,7 +1225,7 @@ uint64_t AVX_Chunking_Technique::range_scan_lt_sse128(char *buff, uint64_t start
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return_pos = curr_scan_start + (__builtin_ffs(cmp_mask) - 1);
+            return_pos = curr_scan_start + (trailing_zeros_u32(cmp_mask));
             return return_pos;            
         }
     }
@@ -1268,7 +1269,7 @@ uint64_t AVX_Chunking_Technique::range_scan_lt_avx256(char *buff, uint64_t start
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return curr_scan_start + (__builtin_ffs(cmp_mask) - 1);            
+            return curr_scan_start + (trailing_zeros_u32(cmp_mask));            
         }
     }
     
@@ -1305,7 +1306,7 @@ uint64_t AVX_Chunking_Technique::range_scan_lt_avx512(char *buff, uint64_t start
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return_pos = curr_scan_start + (__builtin_ffsll(cmp_mask) - 1);
+            return_pos = curr_scan_start + (trailing_zeros_u64(cmp_mask));
             return return_pos;            
         }
     }
@@ -1347,7 +1348,7 @@ uint64_t AVX_Chunking_Technique::range_scan_lt_neon(char *buff, uint64_t start_p
         // Return index of first non-zero bit in mask
         // This corresponds to the first non-zero byte in cmp_array 
         if(cmp_mask){
-            return curr_scan_start + ((__builtin_ffsll(cmp_mask) - 1) >> 2); // Shift right by 2 to account for 4 bits per byte            
+            return curr_scan_start + ((trailing_zeros_u64(cmp_mask)) >> 2); // Shift right by 2 to account for 4 bits per byte            
         }
     }
     
@@ -1397,10 +1398,10 @@ uint64_t AVX_Chunking_Technique::range_scan_lt_altivec(char *buff, uint64_t star
        // If cond_mask is not 0, it means at least one byte in cmp_array is non-zero
        // Subtract 24 because clz implicitly converts to int with a 4-byte size
        if (cond_mask_2){
-            return curr_scan_start + __builtin_clz(cond_mask_2) - 24 ; 
+            return curr_scan_start + leading_zeros_u32(cond_mask_2) - 24 ; 
         } 
        else if(cond_mask_1){
-            return curr_scan_start + __builtin_clz(cond_mask_1) - 16; // Add 8 to the index to account for the first 8 bytes in the vector
+            return curr_scan_start + leading_zeros_u32(cond_mask_1) - 16; // Add 8 to the index to account for the first 8 bytes in the vector
         }
     }
     return end_position;

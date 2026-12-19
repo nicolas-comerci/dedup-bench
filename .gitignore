@@ -30,6 +30,13 @@
 *.exe
 *.out
 *.app
+*.pdb
+
+# CMake build trees
+cmake-build/
+cmake-build-simd/
+cmake-build-msvc/
+out/
 
 # VSCode files
 .vscode/*

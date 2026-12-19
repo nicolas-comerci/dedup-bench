@@ -16,6 +16,7 @@
 #include <set>
 #include <string>
 #include <cstring>
+#include <vector>
 
 #define MAX_LENGTH 500000
 #define NUMBER_OF_GROUPS 10
@@ -120,8 +121,9 @@ int main(int argc, char* argv[]) {
             exit(EXIT_FAILURE);
         }
     }
-    uint64_t histogram[max_length];
-    memset( histogram, 0, max_length*sizeof(int) );
+    // std::vector instead of a VLA (a GCC extension MSVC rejects); the
+    // constructor zero-initializes, replacing the memset below.
+    std::vector<uint64_t> histogram(max_length, 0);
 
     double cumulative_percent = 0;
     std::string dir_path = std::string(argv[1]);
@@ -160,9 +162,11 @@ int main(int argc, char* argv[]) {
 
         uint64_t curr_bytes_read = 0;
 
-        char buff[max_length - 1];
+        // std::vector instead of a VLA (a GCC extension MSVC rejects); same
+        // size as before.
+        std::vector<char> buff(max_length - 1);
         while (curr_bytes_read < file_size_bytes) {
-            file_ptr.read(buff, bytes_to_read);
+            file_ptr.read(buff.data(), bytes_to_read);
             uint64_t i = 0;
             uint64_t length = 1;
             while (i < bytes_to_read) {

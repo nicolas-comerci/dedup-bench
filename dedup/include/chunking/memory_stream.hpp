@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <istream>
+#include <limits>
 
 #include "aligned_alloc.hpp"
 
@@ -58,9 +59,11 @@ private:
     public:
         Buffer(char* data, std::size_t size, bool owns)
             : m_data(data), m_size(size), m_owns(owns) {
-            // Expose the whole buffer as the get area up front; no refilling is
-            // ever needed because all of the data is already in memory.
-            setg(m_data, m_data, m_data + m_size);
+            // Expose at most kGetAreaLimit bytes as the get area; MSVC's
+            // streambuf stores the get-area size as an int (setg casts it), so
+            // larger areas wrap negative and reads fail. underflow() advances
+            // the window as it is consumed.
+            setg(m_data, m_data, m_data + window_end(0));
         }
 
         ~Buffer() override {
@@ -83,6 +86,18 @@ private:
         char* m_data;
         std::size_t m_size;
         bool m_owns;
+
+        // MSVC stores get-area sizes as int; keep windows safely below that.
+        static constexpr std::size_t kGetAreaLimit =
+            static_cast<std::size_t>(std::numeric_limits<int>::max());
+
+        // End of the get-area window starting at byte offset `start`.
+        std::size_t window_end(std::size_t start) const {
+            if (start >= m_size) {
+                return start;
+            }
+            return start + std::min(kGetAreaLimit, m_size - start);
+        }
     };
 };
 

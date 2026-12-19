@@ -28,6 +28,7 @@ if $is_windows; then
 
     pacman -S --needed \
         make \
+        mingw-w64-ucrt-x86_64-cmake \
         mingw-w64-ucrt-x86_64-gcc \
         mingw-w64-ucrt-x86_64-openssl \
         mingw-w64-ucrt-x86_64-xxhash \
@@ -53,13 +54,42 @@ else
         exit 1
     fi
     sudo apt update
-    sudo apt -y install build-essential libssl-dev libxxhash-dev liblzma-dev python3 python3-pip python3-matplotlib python3-seaborn
+    sudo apt -y install build-essential cmake libssl-dev libxxhash-dev liblzma-dev python3 python3-pip python3-matplotlib python3-seaborn
 fi
+
+# Maps each build choice to the SIMD compiler flags the old Makefile targets
+# passed as EXTRA_COMPILER_FLAGS. Empty means a portable, unaccelerated build.
+
+# Emit the SIMD flags this CPU supports (build option 0): empty when nothing
+# usable is detected.
+detect_cpu_simd_flags() {
+    case "$(uname -m)" in
+        x86_64|AMD64|amd64)
+            local flags
+            flags=$(grep -m1 '^flags' /proc/cpuinfo 2>/dev/null)
+            if [[ -z $flags || $flags != *avx2* ]]; then
+                return 0
+            fi
+            local simd="-msse -msse2 -msse3 -msse4.1 -mavx -mavx2 -mbmi -mbmi2"
+            [[ $flags == *avx512f* ]] && simd+=" -mavx512f"
+            [[ $flags == *avx512vl* ]] && simd+=" -mavx512vl"
+            [[ $flags == *avx512bw* ]] && simd+=" -mavx512bw"
+            echo "$simd"
+            ;;
+        aarch64|arm64|armv7*|arm*)
+            echo "-mfpu=neon"
+            ;;
+        ppc64*|powerpc*)
+            echo "-maltivec=le -mpowerpc64le"
+            ;;
+    esac
+}
 
 choice=0
 while [[ $choice -eq 0 ]]; do
     echo
     echo "Choose a DedupBench build:"
+    echo $'\t0. All ISAs supported on this CPU'
     echo $'\t1. Unaccelerated (No SIMD)'
     echo $'\t2. SIMD-256 (SSE-128 and AVX-256)'
     echo $'\t3. SIMD-512 (Above and AVX-512)'
@@ -69,18 +99,26 @@ while [[ $choice -eq 0 ]]; do
     fi
     read -r -p "Choice? " build_choice
 
+    simd_flags=""
+    valid=true
     case "$build_choice" in
-        1) build_target=all ;;
-        2) build_target=simd_all ;;
-        3) build_target=simd512_all ;;
-        4) $is_windows && build_target="" || build_target=arm_neon128 ;;
-        5) $is_windows && build_target="" || build_target=ibm_altivec128 ;;
-        *) build_target="" ;;
+        0)
+            simd_flags=$(detect_cpu_simd_flags)
+            if [[ -z $simd_flags ]]; then
+                echo "No SIMD support detected on this CPU; building unaccelerated."
+            fi
+            ;;
+        1) ;;
+        2) simd_flags="-msse -msse2 -msse3 -msse4.1 -mavx -mavx2 -mbmi -mbmi2" ;;
+        3) simd_flags="-msse -msse2 -msse3 -msse4.1 -mavx -mavx2 -mbmi -mbmi2 -mavx512f -mavx512vl -mavx512bw" ;;
+        4) $is_windows && valid=false || simd_flags="-mfpu=neon" ;;
+        5) $is_windows && valid=false || simd_flags="-maltivec=le -mpowerpc64le" ;;
+        *) valid=false ;;
     esac
 
-    if [[ -n $build_target ]]; then
-        make -C build clean
-        make -C build "$build_target"
+    if $valid; then
+        cmake -S "$repo_dir" -B "$repo_dir/cmake-build" -DCMAKE_CXX_FLAGS="$simd_flags"
+        cmake --build "$repo_dir/cmake-build"
         if $is_windows && objdump -p build/dedup.exe | grep -Eiq 'DLL Name: (msys-2\.0|cygwin1)\.dll'; then
             echo "Error: dedup.exe unexpectedly depends on a POSIX emulation runtime." >&2
             echo "Ensure the build is using /ucrt64/bin/g++ from the UCRT64 terminal." >&2

@@ -805,7 +805,7 @@ static ALWAYS_INLINE void gather_gear64_entries_avx2(
 static ALWAYS_INLINE void load_and_transpose_4x8_epi32_avx2(
 		const unsigned char* RESTRICT file_data,
 		uint64_t bytes_per_lane,
-		__m128i (&columns)[8]) {
+		__m128i* columns) {
 	__m256i rows[4];
 	for (uint32_t lane_i = 0; lane_i < 4; lane_i++) {
 		rows[lane_i] = _mm256_loadu_si256(
@@ -898,7 +898,11 @@ static void sscdc_chunking_phase_one_avx2_gear64(
 		);
 		__m256i hash = _mm256_setzero_si256();
 
-		auto load_cbytes = [&](uint64_t batch_offset, __m128i (&cbytes)[DWORDS_PER_BITMAP_WORD]) ALWAYS_INLINE_LAMBDA {
+		auto process_batch = [&](uint64_t batch_offset, bool record_cutpoints) ALWAYS_INLINE_LAMBDA {
+			// The cbytes load is inlined here (formerly a load_cbytes lambda):
+			// calling one lambda from inside another crashes MSVC's frontend
+			// with C1001.
+			__m128i cbytes[DWORDS_PER_BITMAP_WORD];
 			if constexpr (InputMode == SSCDC64Avx2InputMode::LOAD_TRANSPOSE) {
 				load_and_transpose_4x8_epi32_avx2(
 					file_data + file_data_offset + batch_offset,
@@ -914,12 +918,6 @@ static void sscdc_chunking_phase_one_avx2_gear64(
 					);
 				}
 			}
-		};
-
-		auto process_batch = [&](uint64_t batch_offset, auto record_tag) ALWAYS_INLINE_LAMBDA {
-			constexpr bool RECORD_CUTPOINTS = decltype(record_tag)::value;
-			__m128i cbytes[DWORDS_PER_BITMAP_WORD]{};
-			load_cbytes(batch_offset, cbytes);
 			__m256i bitmap_words = _mm256_setzero_si256();
 
 			if constexpr (InputMode == SSCDC64Avx2InputMode::IMMEDIATE_GATHER) {
@@ -931,7 +929,7 @@ static void sscdc_chunking_phase_one_avx2_gear64(
 							reinterpret_cast<const long long*>(gear_common::table_64), index, 8
 						);
 						hash = _mm256_add_epi64(_mm256_slli_epi64(hash, 1), entry);
-						if constexpr (RECORD_CUTPOINTS) {
+						if (record_cutpoints) {
 							record_cutpoints64_avx2(hash, break_mark, high_bitmap_bit, bitmap_words);
 						}
 						remaining = _mm_srli_epi32(remaining, 8);
@@ -949,7 +947,7 @@ static void sscdc_chunking_phase_one_avx2_gear64(
 						hashes[i][byte_i] = hash;
 					}
 				}
-				if constexpr (RECORD_CUTPOINTS) {
+				if (record_cutpoints) {
 					for (uint32_t i = 0; i < DWORDS_PER_BITMAP_WORD; i++) {
 						for (uint32_t byte_i = 0; byte_i < 4; byte_i++) {
 							record_cutpoints64_avx2(hashes[i][byte_i], break_mark, high_bitmap_bit, bitmap_words);
@@ -958,7 +956,7 @@ static void sscdc_chunking_phase_one_avx2_gear64(
 				}
 			}
 
-			if constexpr (RECORD_CUTPOINTS) {
+			if (record_cutpoints) {
 				store_cutpoint_words64_avx2(
 					bitmap_words,
 					(file_data_offset + batch_offset) >> 3,
@@ -968,10 +966,10 @@ static void sscdc_chunking_phase_one_avx2_gear64(
 			}
 		};
 
-		process_batch(0, std::false_type{});
-		process_batch(32, std::false_type{});
+		process_batch(0, false);
+		process_batch(32, false);
 		for (uint64_t batch_offset = HASH_LENGTH; batch_offset < bytes_per_lane; batch_offset += 32) {
-			process_batch(batch_offset, std::true_type{});
+			process_batch(batch_offset, true);
 		}
 
 		file_data_offset += window_bytes - HASH_LENGTH;
@@ -1327,8 +1325,7 @@ static void sscdc_chunking_phase_one_avx512_gear64(
 			}
 		};
 
-		auto process_batch = [&](uint64_t batch_offset, auto record_tag) ALWAYS_INLINE_LAMBDA {
-			constexpr bool RECORD_CUTPOINTS = decltype(record_tag)::value;
+		auto process_batch = [&](uint64_t batch_offset, bool record_cutpoints) ALWAYS_INLINE_LAMBDA {
 			__m512i cbytes[QWORDS_PER_BITMAP_WORD]{};
 			load_cbytes(batch_offset, cbytes);
 			__m512i bitmap_words = _mm512_setzero_si512();
@@ -1340,7 +1337,7 @@ static void sscdc_chunking_phase_one_avx512_gear64(
 						const __m512i index = _mm512_and_epi64(remaining, byte_mask);
 						const __m512i entry = _mm512_i64gather_epi64(index, gear_common::table_64, 8);
 						hash = _mm512_add_epi64(_mm512_slli_epi64(hash, 1), entry);
-						if constexpr (RECORD_CUTPOINTS) {
+						if (record_cutpoints) {
 							record_cutpoints64_avx512(hash, break_mark, high_bitmap_bit, bitmap_words);
 						}
 						remaining = _mm512_srli_epi64(remaining, 8);
@@ -1358,7 +1355,7 @@ static void sscdc_chunking_phase_one_avx512_gear64(
 						hashes[i][byte_i] = hash;
 					}
 				}
-				if constexpr (RECORD_CUTPOINTS) {
+				if (record_cutpoints) {
 					for (uint32_t i = 0; i < QWORDS_PER_BITMAP_WORD; i++) {
 						for (uint32_t byte_i = 0; byte_i < 8; byte_i++) {
 							record_cutpoints64_avx512(hashes[i][byte_i], break_mark, high_bitmap_bit, bitmap_words);
@@ -1367,7 +1364,7 @@ static void sscdc_chunking_phase_one_avx512_gear64(
 				}
 			}
 
-			if constexpr (RECORD_CUTPOINTS) {
+			if (record_cutpoints) {
 				store_cutpoint_words64_avx512(
 					bitmap_words,
 					(file_data_offset + batch_offset) >> 3,
@@ -1377,10 +1374,10 @@ static void sscdc_chunking_phase_one_avx512_gear64(
 			}
 		};
 
-		process_batch(0, std::false_type{});
-		process_batch(32, std::false_type{});
+		process_batch(0, false);
+		process_batch(32, false);
 		for (uint64_t batch_offset = HASH_LENGTH; batch_offset < bytes_per_lane; batch_offset += 32) {
-			process_batch(batch_offset, std::true_type{});
+			process_batch(batch_offset, true);
 		}
 
 		file_data_offset += window_bytes - HASH_LENGTH;
