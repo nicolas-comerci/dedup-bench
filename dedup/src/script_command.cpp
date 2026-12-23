@@ -19,10 +19,10 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
-#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "chunking_common.hpp"
@@ -212,7 +212,7 @@ public:
         }
         const std::string hash = line.substr(0, idx);
         const uint64_t size = std::stoull(line.substr(idx + 1));
-        if (m_hash_set.count(hash) == 0) {
+        if (m_hash_set.find(hash) == m_hash_set.end()) {
             m_hash_set.insert(hash);
             m_actual_bytes += size;
         }
@@ -236,7 +236,7 @@ private:
     uint64_t m_count = 0;
     uint64_t m_non_dedup_bytes = 0;
     uint64_t m_actual_bytes = 0;
-    std::set<std::string> m_hash_set;
+    std::unordered_set<std::string> m_hash_set;
 };
 
 void measure_hashes(const std::vector<std::string>& hashes, std::ostream& out) {
